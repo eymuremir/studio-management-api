@@ -20,6 +20,15 @@ public class MemberService(IStudioRepository repository)
         return GetById(id);
     }
 
+    // Silme kimliğe (id) göre yapılır; aynı adlı başka üye etkilenmez.
+    // Silinen üyenin bilgisi döndürülür ki arayüz "X silindi" mesajını gösterebilsin.
+    public MemberDto Delete(int id)
+    {
+        var member = ToDto(GetRequiredMember(id));
+        repository.DeleteMember(id);
+        return member;
+    }
+
     internal Member GetRequiredMember(int id) => repository.GetMember(id) ?? throw new KeyNotFoundException("Üye bulunamadı.");
     private static MemberDto ToDto(Member member) => new(member.Id, member.Name);
 
