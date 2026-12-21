@@ -51,4 +51,7 @@ public interface IStudioRepository
     // Aylık ödeme kayıtları
     MembershipDue? GetDue(int memberId, string period);
     void SaveDue(MembershipDue due);
+    // Takip listesi: dönem ve ödeme durumuna göre filtrelenir (boş = hepsi).
+    IReadOnlyList<MembershipDue> GetDues(string? period, bool? isPaid);
+    void DeleteDue(int memberId, string period);
 }

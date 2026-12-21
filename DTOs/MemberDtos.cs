@@ -20,7 +20,35 @@ public record MembershipDueDto(
     decimal Amount,
     bool IsPaid,
     bool IsRecorded,
+    string Currency,
+    DateOnly? PaidAt = null);
+
+// Aidat takip listesindeki bir satır: üyenin adı da gelir ki tabloda gösterilsin.
+public record DueListItemDto(
+    int MemberId,
+    string MemberName,
+    string Period,
+    decimal Amount,
+    bool IsPaid,
+    DateOnly? PaidAt,
     string Currency);
+
+public class DueCreateRequest
+{
+    [Required(ErrorMessage = "Üye seçimi zorunludur.")]
+    public int? MemberId { get; set; }
+    [Required(ErrorMessage = "Dönem zorunludur.")]
+    public string? Period { get; set; }
+    [Required(ErrorMessage = "Tutar zorunludur.")]
+    public decimal? Amount { get; set; }
+    public bool IsPaid { get; set; }
+}
+
+public class DueStatusRequest
+{
+    [Required(ErrorMessage = "Ödeme durumu (isPaid) zorunludur.")]
+    public bool? IsPaid { get; set; }
+}
 
 public class MemberRequest
 {

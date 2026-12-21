@@ -36,7 +36,7 @@ public class MockStudioRepository : IStudioRepository
             new(4, today.AddDays(-1), new TimeOnly(16, 0), 1, 1, 4)
         ];
         var period = today.ToString("yyyy-MM", CultureInfo.InvariantCulture);
-        dues = [new(1, period, 1800, true), new(2, period, 1800, false)];
+        dues = [new(1, period, 1800, true, today), new(2, period, 1800, false)];
     }
 
     // Kopya listeler ve değiştirilemez record'lar, verinin dışarıdan değiştirilmesini önler.
@@ -195,6 +195,19 @@ public class MockStudioRepository : IStudioRepository
         {
             dues.RemoveAll(x => x.MemberId == due.MemberId && x.Period == due.Period);
             dues.Add(due);
+        }
+    }
+    public IReadOnlyList<MembershipDue> GetDues(string? period, bool? isPaid)
+    {
+        lock (gate) return dues.Where(x => (period is null || x.Period == period) && (isPaid is null || x.IsPaid == isPaid))
+            .OrderByDescending(x => x.Period).ThenBy(x => x.MemberId).ToArray();
+    }
+    public void DeleteDue(int memberId, string period)
+    {
+        lock (gate)
+        {
+            if (dues.RemoveAll(x => x.MemberId == memberId && x.Period == period) == 0)
+                throw new KeyNotFoundException("Aidat kaydı bulunamadı.");
         }
     }
 }
