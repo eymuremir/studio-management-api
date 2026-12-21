@@ -57,6 +57,12 @@ public class MembersController(
         return Ok(lessons.UpdateLessons(id, request));
     }
 
+    [HttpDelete("deleteMemberLesson/{id:int}/{lessonTypeId:int}")]
+    public ActionResult<MemberLessonsDto> DeleteLesson(int id, int lessonTypeId)
+    {
+        return Ok(lessons.RemoveLesson(id, lessonTypeId));
+    }
+
     [HttpGet("getMemberMonthlyFee/{id:int}")]
     public ActionResult<MonthlyFeeDto> GetMonthlyFee(int id)
     {

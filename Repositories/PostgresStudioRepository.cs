@@ -87,6 +87,8 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         """, ("date", session.Date), ("time", session.Time), ("lesson", session.LessonTypeId),
         ("room", session.RoomId), ("trainer", session.TrainerId), ("id", session.Id));
 
+    public void DeleteSession(int id) => Update("DELETE FROM studio.sessions WHERE id = @id", ("id", id));
+
     // Üye ve aylık aidat tutarı
     public IReadOnlyList<Member> GetMembers() => Query("SELECT id, name, monthly_fee FROM studio.members ORDER BY id", ReadMember);
     public Member? GetMember(int id) => Query("SELECT id, name, monthly_fee FROM studio.members WHERE id = @id",
@@ -146,6 +148,11 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         }
         transaction.Commit();
     }
+
+    // WHERE iki alanla daralır: sadece bu üyenin bu ders türü kaydı silinir.
+    public void DeleteEnrollment(int memberId, int lessonTypeId) => Update(
+        "DELETE FROM studio.enrollments WHERE member_id = @member AND lesson_type_id = @lesson",
+        ("member", memberId), ("lesson", lessonTypeId));
 
     // Aylık ödeme kayıtları
     public MembershipDue? GetDue(int memberId, string period) => Query("""

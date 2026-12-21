@@ -43,6 +43,14 @@ public class SessionService(IStudioRepository repository, StudioClock clock)
         return ToDto(session);
     }
 
+    // Oturuma bağlı başka tablo olmadığı için doğrudan silinir; silinen oturum döndürülür.
+    public SessionDto Delete(int id)
+    {
+        var session = GetById(id);
+        repository.DeleteSession(id);
+        return session;
+    }
+
     private Session ValidateAndMap(int id, SessionRequest request)
     {
         if (request.Date is null || request.Date == DateOnly.MinValue)

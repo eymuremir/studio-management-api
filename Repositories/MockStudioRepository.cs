@@ -117,6 +117,11 @@ public class MockStudioRepository : IStudioRepository
         lock (gate) sessions[sessions.FindIndex(x => x.Id == session.Id)] = session;
     }
 
+    public void DeleteSession(int id)
+    {
+        lock (gate) { if (sessions.RemoveAll(x => x.Id == id) == 0) throw new KeyNotFoundException("Oturum bulunamadı."); }
+    }
+
     // Üye ve aylık aidat tutarı
     public IReadOnlyList<Member> GetMembers() { lock (gate) return members.ToArray(); }
     public Member? GetMember(int id) { lock (gate) return members.Find(x => x.Id == id); }
@@ -171,6 +176,15 @@ public class MockStudioRepository : IStudioRepository
     }
 
     // Aylık ödeme kayıtları
+    public void DeleteEnrollment(int memberId, int lessonTypeId)
+    {
+        lock (gate)
+        {
+            if (enrollments.RemoveAll(x => x.MemberId == memberId && x.LessonTypeId == lessonTypeId) == 0)
+                throw new KeyNotFoundException("Kayıt bulunamadı.");
+        }
+    }
+
     public MembershipDue? GetDue(int memberId, string period)
     {
         lock (gate) return dues.Find(x => x.MemberId == memberId && x.Period == period);

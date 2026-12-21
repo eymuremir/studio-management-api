@@ -28,4 +28,15 @@ public class MemberLessonService(IStudioRepository repository, MemberService mem
         repository.ReplaceEnrollments(id, ids);
         return GetLessons(id);
     }
+
+    // Yanlış girilmiş tek bir ders kaydını kaldırır. Üye, oturumlar ve üyenin diğer
+    // ders kayıtları silinmez; sonuçta üyenin kalan dersleri döndürülür.
+    public MemberLessonsDto RemoveLesson(int id, int lessonTypeId)
+    {
+        members.GetRequiredMember(id);
+        if (!repository.GetEnrollments(id).Any(x => x.LessonTypeId == lessonTypeId))
+            throw new KeyNotFoundException("Bu üyenin bu ders türünde kaydı yok.");
+        repository.DeleteEnrollment(id, lessonTypeId);
+        return GetLessons(id);
+    }
 }
