@@ -1,4 +1,82 @@
-# StudioManagement — Yazılım Mimarisi
+# Pulse Studio Yönetim Paneli (API)
+
+- Hazırlayan: Emir Eymür
+- Dersler: Yazılım Mimarisi · İnternet Programcılığı I (BPR215)
+- UI reposu: [eymuremir/studio-management-ui](https://github.com/eymuremir/studio-management-ui)
+- Başlangıç reposu: [goncakoprulu/studio-management-api](https://github.com/goncakoprulu/studio-management-api) (`main` dalı başlangıç kodu; değişikliklerim `developer` dalında, PR ile `main`'e alınır)
+
+Pulse Studio stüdyo yönetim panelinin .NET 10 Web API'si. Üye, salon, eğitmen, ders türü, ders programı, üye ders kayıtları, aidat ve tahsilat raporu işlemlerini yapar; veriyi kendi Supabase PostgreSQL veritabanımda kalıcı saklar. React arayüzü veritabanına doğrudan değil, bu API üzerinden erişir.
+
+## Mimari
+
+```text
+React (UI)  ──HTTP/JSON──▶  Controller  ──▶  Service  ──▶  IStudioRepository  ──▶  Supabase PostgreSQL
+                            isteği alır      iş kuralı      sözleşme            (PostgresStudioRepository)
+                            HTTP yanıtı      doğrulama                          veya bellek (MockStudioRepository)
+```
+
+- **Controller**: adres ve HTTP yöntemi; iş kuralı içermez.
+- **Service**: doğrulama ve iş kuralları (ör. oturumu olan salon silinemez, ödeme tarihini API belirler, aynı dönem için ikinci aidat eklenemez).
+- **Repository**: SQL. Servis verinin nereden geldiğini bilmez; `Storage:Provider` ile Memory veya Postgres seçilir.
+- **ApiExceptionFilter**: `ValidationException` → 400, `KeyNotFoundException` → 404, `ConflictException` → 409, veritabanı hatası → 503.
+
+## Kendi katkılarım
+
+| Özellik | Yeni endpoint | Önemli karar |
+| --- | --- | --- |
+| Üye silme | `DELETE /api/members/deleteMember/{id}` | Kimliğe göre silinir (aynı adlı üye etkilenmez). Ders kayıtları, aidatlar ve üye tek transaction'da silinir. |
+| Salon CRUD | `POST /api/rooms/createRoom`, `PUT /api/rooms/updateRoom/{id}`, `DELETE /api/rooms/deleteRoom/{id}` | Bağlı oturum varsa 409: "Önce oturumları başka salona taşıyın veya silin." Servis `COUNT` ile sayar; ayrıca veritabanı yabancı anahtar hatası da 409'a çevrilir. |
+| Eğitmen CRUD | `POST /api/trainers/createTrainer`, `PUT /api/trainers/updateTrainer/{id}`, `DELETE /api/trainers/deleteTrainer/{id}` | Oturumu olan eğitmen silinemez (409). Saatlik ücret eklerken doğrulanır. |
+| Ders türü CRUD | `POST /api/lesson-types/createLessonType`, `PUT /api/lesson-types/updateLessonType/{id}`, `DELETE /api/lesson-types/deleteLessonType/{id}` | Oturumda veya üye ders kaydında kullanılıyorsa 409. |
+| Oturum silme | `DELETE /api/sessions/deleteSession/{id}` | Bağlı tablo yok; doğrudan silinir. |
+| Ders kaydı kaldırma | `DELETE /api/members/deleteMemberLesson/{id}/{lessonTypeId}` | Sadece o üye + ders türü satırı silinir; üye ve diğer kayıtlar korunur. |
+| Aidat takibi | `GET /api/dues/getDues?period=&status=paid\|pending`, `POST /api/dues/createDue`, `PUT /api/dues/updateDueStatus/{memberId}/{period}`, `DELETE /api/dues/deleteDue/{memberId}/{period}` | Ödeme tarihi (`paid_at`) kullanıcıdan alınmaz: ödendi yapılınca API bugünün tarihini yazar, bekliyor yapılınca siler. Aynı üye + dönem için ikinci kayıt 409. |
+| Tahsilat raporu | `GET /api/reports/getCollectionReport?date=yyyy-MM-dd` | Haftalık (pazartesi–pazar) ve aylık tahsilat bekleyen aidattan ayrı. Toplamlar tek SQL sorgusunda `SUM ... FILTER` ile veritabanında hesaplanır; `paid_at` üzerinde kısmi index. |
+| CSV dışa aktarma (ek özellik) | `GET /api/reports/exportCollectionCsv?date=yyyy-MM-dd` | Excel için `;` ayırıcı, Türkçe ondalık, UTF-8 BOM. |
+| Diğer | — | CORS'a `DELETE` eklendi; `ConflictException`, `CatalogRules`, `DuesController`, `ReportsController`, `ReportService`. |
+
+Yeni dosyalar: `Controllers/DuesController.cs`, `Controllers/ReportsController.cs`, `Services/ReportService.cs`, `Services/ConflictException.cs`, `Services/CatalogRules.cs`, `Models/CollectionTotals.cs`, `DTOs/ReportDtos.cs`, `database/03` – `06` SQL dosyaları.
+
+## Veritabanı kurulumu (Supabase)
+
+1. Supabase'de yeni bir proje açın. **SQL Editor**'da `postgres` rolüyle sırayla çalıştırın:
+
+   | Dosya | Ne yapar |
+   | --- | --- |
+   | `database/01_schema.sql` | `studio` şeması, 7 tablo, ilişkiler, RLS, `studio_backend` rolü (başlangıç) |
+   | `database/02_seed.sql` | Örnek veri (başlangıç) |
+   | `database/03_member_delete.sql` | Üye ve aidat silme izni |
+   | `database/04_catalog_crud.sql` | Salon, eğitmen, ders türü ekleme/ad güncelleme/silme izni |
+   | `database/05_session_delete.sql` | Oturum silme izni |
+   | `database/06_due_paid_at.sql` | `paid_at` kolonu, ödendi ⇔ tarih CHECK kuralı, rapor index'i |
+
+2. Backend rolüne şifre verin (şifreyi dosyalara yazmayın): `ALTER ROLE studio_backend PASSWORD '<şifre>';`
+3. Supabase **Connect → Direct → Session pooler** panelinden host ve portu alın. Kullanıcı adı `studio_backend.<project-ref>` olur.
+4. Supabase **Database Settings → SSL Configuration → Download certificate** ile kök sertifikayı (`prod-ca-2021.crt`) indirin. `SSL Mode=VerifyFull` bu sertifika olmadan bağlantıyı reddeder; doğrulamayı kapatmayın.
+5. Bağlantıyı yalnızca user-secrets'e kaydedin (proje klasöründe):
+
+   ```sh
+   dotnet user-secrets set "ConnectionStrings:StudioDatabase" "Host=<host>;Port=5432;Database=postgres;Username=studio_backend.<project-ref>;Password=<şifre>;SSL Mode=VerifyFull;Timeout=15;Root Certificate=<prod-ca-2021.crt yolu>"
+   ```
+
+## Çalıştırma
+
+```powershell
+dotnet restore --locked-mode
+dotnet build --no-restore
+$env:Storage__Provider = "Postgres"
+dotnet run --no-build --launch-profile http
+```
+
+Mac / Linux: `Storage__Provider=Postgres dotnet run --no-build --launch-profile http`. Veritabanı olmadan denemek için `Storage__Provider` vermeyin (bellek modu; API yeniden başlayınca veri sıfırlanır).
+
+API: http://localhost:5050 · Swagger: http://localhost:5050/swagger/index.html. Bağlantı veya şema eksikse API açılışta anlaşılır bir hatayla durur.
+
+**Kalıcılık kontrolü:** Swagger'da `POST /api/members/createMember` ile üye ekleyin, API'yi kapatıp açın, `GET /api/members/getMemberById/{id}` ile kaydın durduğunu görün. Supabase **Table Editor → studio.members**'da da görünür.
+
+---
+
+## Başlangıç projesinden gelen bilgiler (StudioManagement — Yazılım Mimarisi)
 
 İzmir Tınaztepe Üniversitesi için hazır, controller tabanlı .NET 10 Web API.
 Öğrenci backend yazmadan projeyi çalıştırır, bir isteği katmanlar boyunca izler
