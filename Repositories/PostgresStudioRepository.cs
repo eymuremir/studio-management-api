@@ -1,5 +1,6 @@
 using Npgsql;
 using StudioManagement.Models;
+using StudioManagement.Services;
 
 namespace StudioManagement.Repositories;
 
@@ -31,6 +32,35 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         ("fee", trainer.HourlyFee), ("id", trainer.Id));
     public IReadOnlyList<LessonType> GetLessonTypes() => Query("SELECT id, name FROM studio.lesson_types ORDER BY id",
         row => new LessonType(row.GetInt32(0), row.GetString(1)));
+
+    public Room AddRoom(string name) => Query("INSERT INTO studio.rooms (name) VALUES (@name) RETURNING id, name",
+        row => new Room(row.GetInt32(0), row.GetString(1)), ("name", name)).Single();
+    public void UpdateRoomName(int id, string name) => Update("UPDATE studio.rooms SET name = @name WHERE id = @id",
+        ("name", name), ("id", id));
+    public void DeleteRoom(int id) => DeleteInUse("DELETE FROM studio.rooms WHERE id = @id", id,
+        "Bu salona bağlı oturumlar var. Önce oturumları başka salona taşıyın veya silin.");
+
+    public Trainer AddTrainer(string name, decimal hourlyFee) => Query("""
+        INSERT INTO studio.trainers (name, hourly_fee) VALUES (@name, @fee) RETURNING id, name, hourly_fee
+        """, ReadTrainer, ("name", name), ("fee", hourlyFee)).Single();
+    public void UpdateTrainerName(int id, string name) => Update("UPDATE studio.trainers SET name = @name WHERE id = @id",
+        ("name", name), ("id", id));
+    public void DeleteTrainer(int id) => DeleteInUse("DELETE FROM studio.trainers WHERE id = @id", id,
+        "Bu eğitmene bağlı oturumlar var. Önce oturumları başka eğitmene verin veya silin.");
+
+    public LessonType AddLessonType(string name) => Query("INSERT INTO studio.lesson_types (name) VALUES (@name) RETURNING id, name",
+        row => new LessonType(row.GetInt32(0), row.GetString(1)), ("name", name)).Single();
+    public void UpdateLessonTypeName(int id, string name) => Update("UPDATE studio.lesson_types SET name = @name WHERE id = @id",
+        ("name", name), ("id", id));
+    public void DeleteLessonType(int id) => DeleteInUse("DELETE FROM studio.lesson_types WHERE id = @id", id,
+        "Bu ders türü oturumlarda veya üye ders kayıtlarında kullanılıyor. Önce onları değiştirin.");
+
+    public int CountSessionsInRoom(int roomId) => Count("SELECT count(*) FROM studio.sessions WHERE room_id = @id", roomId);
+    public int CountSessionsOfTrainer(int trainerId) => Count("SELECT count(*) FROM studio.sessions WHERE trainer_id = @id", trainerId);
+    public int CountLessonTypeUsage(int lessonTypeId) => Count("""
+        SELECT (SELECT count(*) FROM studio.sessions WHERE lesson_type_id = @id)
+             + (SELECT count(*) FROM studio.enrollments WHERE lesson_type_id = @id)
+        """, lessonTypeId);
 
     // Ders programı
     public IReadOnlyList<Session> GetSessions(DateOnly? date = null, int? roomId = null)
@@ -140,6 +170,21 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
     {
         using var command = CreateCommand(sql, parameters);
         if (command.ExecuteNonQuery() == 0) throw new KeyNotFoundException("Kayıt bulunamadı.");
+    }
+    private int Count(string sql, int id)
+    {
+        using var command = CreateCommand(sql, [("id", id)]);
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+    // Service önceden sayar; yine de iki istek aynı anda gelirse veritabanının yabancı anahtar
+    // kuralı (REFERENCES) silmeyi engeller. O hatayı da kullanıcıya anlaşılır 409 olarak döndürürüz.
+    private void DeleteInUse(string sql, int id, string inUseMessage)
+    {
+        try { Update(sql, ("id", id)); }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            throw new ConflictException(inUseMessage);
+        }
     }
     private NpgsqlCommand CreateCommand(string sql, (string Name, object Value)[] parameters)
     {

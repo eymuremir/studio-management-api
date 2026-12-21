@@ -26,4 +26,13 @@ public class TrainersController(TrainerService service) : ControllerBase
     {
         return Ok(service.UpdateTrainerFee(id, request));
     }
+
+    [HttpPost("createTrainer")]
+    public ActionResult<LookupDto> Create(TrainerCreateRequest request) => Ok(service.Create(request));
+
+    [HttpPut("updateTrainer/{id:int}")]
+    public ActionResult<LookupDto> Update(int id, NameRequest request) => Ok(service.Update(id, request));
+
+    [HttpDelete("deleteTrainer/{id:int}")]
+    public ActionResult<LookupDto> Delete(int id) => Ok(service.Delete(id));
 }

@@ -12,6 +12,19 @@ public interface IStudioRepository
     Trainer? GetTrainer(int id);
     void UpdateTrainer(Trainer trainer);
     IReadOnlyList<LessonType> GetLessonTypes();
+    Room AddRoom(string name);
+    void UpdateRoomName(int id, string name);
+    void DeleteRoom(int id);
+    Trainer AddTrainer(string name, decimal hourlyFee);
+    void UpdateTrainerName(int id, string name);
+    void DeleteTrainer(int id);
+    LessonType AddLessonType(string name);
+    void UpdateLessonTypeName(int id, string name);
+    void DeleteLessonType(int id);
+    // Silmeden önce kaydın kaç yerde kullanıldığını sayar (SQL COUNT).
+    int CountSessionsInRoom(int roomId);
+    int CountSessionsOfTrainer(int trainerId);
+    int CountLessonTypeUsage(int lessonTypeId);
 
     // Ders programı
     IReadOnlyList<Session> GetSessions(DateOnly? date = null, int? roomId = null);

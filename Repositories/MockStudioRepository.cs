@@ -42,8 +42,51 @@ public class MockStudioRepository : IStudioRepository
     // Kopya listeler ve değiştirilemez record'lar, verinin dışarıdan değiştirilmesini önler.
 
     // Salon, eğitmen ve ders türü
-    public IReadOnlyList<Room> GetRooms() => rooms.ToArray();
-    public IReadOnlyList<LessonType> GetLessonTypes() => lessonTypes.ToArray();
+    public IReadOnlyList<Room> GetRooms() { lock (gate) return rooms.ToArray(); }
+    public IReadOnlyList<LessonType> GetLessonTypes() { lock (gate) return lessonTypes.ToArray(); }
+
+    public Room AddRoom(string name)
+    {
+        lock (gate) { var room = new Room(rooms.Count == 0 ? 1 : rooms.Max(x => x.Id) + 1, name); rooms.Add(room); return room; }
+    }
+    public void UpdateRoomName(int id, string name)
+    {
+        lock (gate) { var i = rooms.FindIndex(x => x.Id == id); if (i < 0) throw new KeyNotFoundException("Salon bulunamadı."); rooms[i] = rooms[i] with { Name = name }; }
+    }
+    public void DeleteRoom(int id)
+    {
+        lock (gate) { if (rooms.RemoveAll(x => x.Id == id) == 0) throw new KeyNotFoundException("Salon bulunamadı."); }
+    }
+    public Trainer AddTrainer(string name, decimal hourlyFee)
+    {
+        lock (gate) { var trainer = new Trainer(trainers.Count == 0 ? 1 : trainers.Max(x => x.Id) + 1, name, hourlyFee); trainers.Add(trainer); return trainer; }
+    }
+    public void UpdateTrainerName(int id, string name)
+    {
+        lock (gate) { var i = trainers.FindIndex(x => x.Id == id); if (i < 0) throw new KeyNotFoundException("Eğitmen bulunamadı."); trainers[i] = trainers[i] with { Name = name }; }
+    }
+    public void DeleteTrainer(int id)
+    {
+        lock (gate) { if (trainers.RemoveAll(x => x.Id == id) == 0) throw new KeyNotFoundException("Eğitmen bulunamadı."); }
+    }
+    public LessonType AddLessonType(string name)
+    {
+        lock (gate) { var lesson = new LessonType(lessonTypes.Count == 0 ? 1 : lessonTypes.Max(x => x.Id) + 1, name); lessonTypes.Add(lesson); return lesson; }
+    }
+    public void UpdateLessonTypeName(int id, string name)
+    {
+        lock (gate) { var i = lessonTypes.FindIndex(x => x.Id == id); if (i < 0) throw new KeyNotFoundException("Ders türü bulunamadı."); lessonTypes[i] = lessonTypes[i] with { Name = name }; }
+    }
+    public void DeleteLessonType(int id)
+    {
+        lock (gate) { if (lessonTypes.RemoveAll(x => x.Id == id) == 0) throw new KeyNotFoundException("Ders türü bulunamadı."); }
+    }
+    public int CountSessionsInRoom(int roomId) { lock (gate) return sessions.Count(x => x.RoomId == roomId); }
+    public int CountSessionsOfTrainer(int trainerId) { lock (gate) return sessions.Count(x => x.TrainerId == trainerId); }
+    public int CountLessonTypeUsage(int lessonTypeId)
+    {
+        lock (gate) return sessions.Count(x => x.LessonTypeId == lessonTypeId) + enrollments.Count(x => x.LessonTypeId == lessonTypeId);
+    }
     public IReadOnlyList<Trainer> GetTrainers() { lock (gate) return trainers.ToArray(); }
     public Trainer? GetTrainer(int id) { lock (gate) return trainers.Find(x => x.Id == id); }
     public void UpdateTrainer(Trainer trainer)
