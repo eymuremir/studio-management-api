@@ -202,6 +202,18 @@ public class MockStudioRepository : IStudioRepository
         lock (gate) return dues.Where(x => (period is null || x.Period == period) && (isPaid is null || x.IsPaid == isPaid))
             .OrderByDescending(x => x.Period).ThenBy(x => x.MemberId).ToArray();
     }
+    public CollectionTotals GetCollectionTotals(DateOnly weekStart, DateOnly weekEnd, DateOnly monthStart, DateOnly monthEnd, string period)
+    {
+        lock (gate)
+        {
+            var week = dues.Where(d => d.IsPaid && d.PaidAt >= weekStart && d.PaidAt <= weekEnd).ToArray();
+            var month = dues.Where(d => d.IsPaid && d.PaidAt >= monthStart && d.PaidAt <= monthEnd).ToArray();
+            var pendingPeriod = dues.Where(d => !d.IsPaid && d.Period == period).ToArray();
+            var pending = dues.Where(d => !d.IsPaid).ToArray();
+            return new CollectionTotals(week.Sum(d => d.Amount), week.Length, month.Sum(d => d.Amount), month.Length,
+                pendingPeriod.Sum(d => d.Amount), pendingPeriod.Length, pending.Sum(d => d.Amount), pending.Length);
+        }
+    }
     public void DeleteDue(int memberId, string period)
     {
         lock (gate)

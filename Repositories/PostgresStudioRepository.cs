@@ -214,6 +214,24 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         return command;
     }
     private static Trainer ReadTrainer(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1), row.GetDecimal(2));
+    // Performans kararı: satırları API'ye çekip C#'ta toplamak yerine veritabanı toplar.
+    // FILTER ile tek taramada 8 değer hesaplanır; paid_at index'i ödenmiş satırları hızlı bulur.
+    public CollectionTotals GetCollectionTotals(DateOnly weekStart, DateOnly weekEnd, DateOnly monthStart, DateOnly monthEnd, string period) => Query("""
+        SELECT
+            coalesce(sum(amount) FILTER (WHERE is_paid AND paid_at BETWEEN @ws AND @we), 0),
+            count(*)             FILTER (WHERE is_paid AND paid_at BETWEEN @ws AND @we),
+            coalesce(sum(amount) FILTER (WHERE is_paid AND paid_at BETWEEN @ms AND @me), 0),
+            count(*)             FILTER (WHERE is_paid AND paid_at BETWEEN @ms AND @me),
+            coalesce(sum(amount) FILTER (WHERE NOT is_paid AND period = @period), 0),
+            count(*)             FILTER (WHERE NOT is_paid AND period = @period),
+            coalesce(sum(amount) FILTER (WHERE NOT is_paid), 0),
+            count(*)             FILTER (WHERE NOT is_paid)
+        FROM studio.membership_dues
+        WHERE NOT is_paid OR paid_at BETWEEN least(@ws::date, @ms::date) AND greatest(@we::date, @me::date)
+        """, row => new CollectionTotals(row.GetDecimal(0), (int)row.GetInt64(1), row.GetDecimal(2), (int)row.GetInt64(3),
+            row.GetDecimal(4), (int)row.GetInt64(5), row.GetDecimal(6), (int)row.GetInt64(7)),
+        ("ws", weekStart), ("we", weekEnd), ("ms", monthStart), ("me", monthEnd), ("period", period)).Single();
+
     private static MembershipDue ReadDue(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1),
         row.GetDecimal(2), row.GetBoolean(3), row.IsDBNull(4) ? null : row.GetFieldValue<DateOnly>(4));
     private static Member ReadMember(NpgsqlDataReader row) => new(row.GetInt32(0), row.GetString(1), row.GetDecimal(2));

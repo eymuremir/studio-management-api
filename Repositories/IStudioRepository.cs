@@ -54,4 +54,6 @@ public interface IStudioRepository
     // Takip listesi: dönem ve ödeme durumuna göre filtrelenir (boş = hepsi).
     IReadOnlyList<MembershipDue> GetDues(string? period, bool? isPaid);
     void DeleteDue(int memberId, string period);
+    // Rapor toplamları: tek sorguda haftalık/aylık tahsilat ve bekleyen aidat.
+    CollectionTotals GetCollectionTotals(DateOnly weekStart, DateOnly weekEnd, DateOnly monthStart, DateOnly monthEnd, string period);
 }
