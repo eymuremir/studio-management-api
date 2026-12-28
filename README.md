@@ -1,4 +1,85 @@
-# StudioManagement — Yazılım Mimarisi
+# Flow Studio Yönetim Paneli (API)
+
+- Hazırlayan: Emir Eymür
+- Dersler: Yazılım Mimarisi · İnternet Programcılığı I (BPR215)
+- UI reposu: [eymuremir/studio-management-ui](https://github.com/eymuremir/studio-management-ui)
+- Başlangıç reposu: [goncakoprulu/studio-management-api](https://github.com/goncakoprulu/studio-management-api) (`main` dalı başlangıç kodu; değişikliklerim `developer` dalında, PR ile `main`'e alınır)
+
+Flow Studio stüdyo yönetim panelinin .NET 10 Web API'si. Üye, salon, eğitmen, ders türü, ders programı, üye ders kayıtları, aidat ve tahsilat raporu işlemlerini yapar; veriyi kendi Supabase PostgreSQL veritabanımda kalıcı saklar. React arayüzü veritabanına doğrudan değil, bu API üzerinden erişir.
+
+## Mimari
+
+```text
+React (UI)  ──HTTP/JSON──▶  Controller  ──▶  Service  ──▶  IStudioRepository  ──▶  Supabase PostgreSQL
+                            isteği alır      iş kuralı      sözleşme            (PostgresStudioRepository)
+                            HTTP yanıtı      doğrulama                          veya bellek (MockStudioRepository)
+```
+
+- **Controller**: adres ve HTTP yöntemi; iş kuralı içermez.
+- **Service**: doğrulama ve iş kuralları (ör. oturumu olan salon silinemez, ödeme tarihini API belirler, aynı dönem için ikinci aidat eklenemez).
+- **Repository**: SQL. Servis verinin nereden geldiğini bilmez; `Storage:Provider` ile Memory veya Postgres seçilir.
+- **ApiExceptionFilter**: `ValidationException` → 400, `KeyNotFoundException` → 404, `ConflictException` → 409, veritabanı hatası → 503.
+
+## Kendi katkılarım
+
+| Özellik | Yeni endpoint | Önemli karar |
+| --- | --- | --- |
+| Üye silme | `DELETE /api/members/deleteMember/{id}` | Kimliğe göre silinir (aynı adlı üye etkilenmez). Ders kayıtları, aidatlar ve üye tek transaction'da silinir. |
+| Salon CRUD | `POST /api/rooms/createRoom`, `PUT /api/rooms/updateRoom/{id}`, `DELETE /api/rooms/deleteRoom/{id}` | Bağlı oturum varsa 409: "Önce oturumları başka salona taşıyın veya silin." Servis `COUNT` ile sayar; ayrıca veritabanı yabancı anahtar hatası da 409'a çevrilir. |
+| Eğitmen CRUD | `POST /api/trainers/createTrainer`, `PUT /api/trainers/updateTrainer/{id}`, `DELETE /api/trainers/deleteTrainer/{id}` | Oturumu olan eğitmen silinemez (409). Saatlik ücret eklerken doğrulanır. |
+| Ders türü CRUD | `POST /api/lesson-types/createLessonType`, `PUT /api/lesson-types/updateLessonType/{id}`, `DELETE /api/lesson-types/deleteLessonType/{id}` | Oturumda veya üye ders kaydında kullanılıyorsa 409. |
+| Oturum silme | `DELETE /api/sessions/deleteSession/{id}` | Oturumun üye kayıtları ve oturum tek transaction'da silinir; üyeler korunur. |
+| Üye–oturum kaydı | `GET /api/sessions/getSessionMembers/{id}`, `POST /api/sessions/addSessionMember/{id}`, `DELETE /api/sessions/deleteSessionMember/{id}/{memberId}` | Çoktan çoğa ilişki `session_registrations` tablosunda. Yanlış kayıt kaldırılınca üye, oturum ve diğer kayıtlar korunur. Aynı üye ikinci kez eklenirse 409. |
+| Saat çakışması | `createSession` ve `updateSession` içinde | Aynı tarih ve saatte salon veya eğitmen doluysa 409. Servis kontrol eder; eşzamanlı isteklerde veritabanındaki `UNIQUE` index son güvencedir. |
+| Ders kaydı kaldırma | `DELETE /api/members/deleteMemberLesson/{id}/{lessonTypeId}` | Sadece o üye + ders türü satırı silinir; üye ve diğer kayıtlar korunur. |
+| Aidat takibi | `GET /api/dues/getDues?period=&status=paid\|pending`, `POST /api/dues/createDue`, `PUT /api/dues/updateDueStatus/{memberId}/{period}`, `DELETE /api/dues/deleteDue/{memberId}/{period}` | Ödeme tarihi (`paid_at`) kullanıcıdan alınmaz: ödendi yapılınca API bugünün tarihini yazar, bekliyor yapılınca siler. Aynı üye + dönem için ikinci kayıt 409. |
+| Tahsilat raporu | `GET /api/reports/getCollectionReport?date=yyyy-MM-dd` | Haftalık (pazartesi–pazar) ve aylık tahsilat bekleyen aidattan ayrı. Toplamlar tek SQL sorgusunda `SUM ... FILTER` ile veritabanında hesaplanır; `paid_at` üzerinde kısmi index. |
+| CSV dışa aktarma (ek özellik) | `GET /api/reports/exportCollectionCsv?date=yyyy-MM-dd` | Excel için `;` ayırıcı, Türkçe ondalık, UTF-8 BOM. |
+| Diğer | — | CORS'a `DELETE` eklendi; `ConflictException`, `CatalogRules`, `DuesController`, `ReportsController`, `ReportService`. |
+
+Yeni dosyalar: `Controllers/DuesController.cs`, `Controllers/ReportsController.cs`, `Services/ReportService.cs`, `Services/ConflictException.cs`, `Services/CatalogRules.cs`, `Services/SessionRegistrationService.cs`, `Models/SessionRegistration.cs`, `Models/CollectionTotals.cs`, `DTOs/ReportDtos.cs`, `database/03` – `07` SQL dosyaları.
+
+## Veritabanı kurulumu (Supabase)
+
+1. Supabase'de yeni bir proje açın. **SQL Editor**'da `postgres` rolüyle sırayla çalıştırın:
+
+   | Dosya | Ne yapar |
+   | --- | --- |
+   | `database/01_schema.sql` | `studio` şeması, 7 tablo, ilişkiler, RLS, `studio_backend` rolü (başlangıç) |
+   | `database/02_seed.sql` | Örnek veri (başlangıç) |
+   | `database/03_member_delete.sql` | Üye ve aidat silme izni |
+   | `database/04_catalog_crud.sql` | Salon, eğitmen, ders türü ekleme/ad güncelleme/silme izni |
+   | `database/05_session_delete.sql` | Oturum silme izni |
+   | `database/06_due_paid_at.sql` | `paid_at` kolonu, ödendi ⇔ tarih CHECK kuralı, rapor index'i |
+   | `database/07_session_registrations.sql` | Üye–oturum tablosu, izinleri ve RLS; salon/eğitmen saat çakışması kuralları |
+
+2. Backend rolüne şifre verin (şifreyi dosyalara yazmayın): `ALTER ROLE studio_backend PASSWORD '<şifre>';`
+3. Supabase **Connect → Direct → Session pooler** panelinden host ve portu alın. Kullanıcı adı `studio_backend.<project-ref>` olur.
+4. Supabase **Database Settings → SSL Configuration → Download certificate** ile kök sertifikayı (`prod-ca-2021.crt`) indirin. `SSL Mode=VerifyFull` bu sertifika olmadan bağlantıyı reddeder; doğrulamayı kapatmayın.
+5. Bağlantıyı yalnızca user-secrets'e kaydedin (proje klasöründe):
+
+   ```sh
+   dotnet user-secrets set "ConnectionStrings:StudioDatabase" "Host=<host>;Port=5432;Database=postgres;Username=studio_backend.<project-ref>;Password=<şifre>;SSL Mode=VerifyFull;Timeout=15;Root Certificate=<prod-ca-2021.crt yolu>"
+   ```
+
+## Çalıştırma
+
+```powershell
+dotnet restore --locked-mode
+dotnet build --no-restore
+$env:Storage__Provider = "Postgres"
+dotnet run --no-build --launch-profile http
+```
+
+Mac / Linux: `Storage__Provider=Postgres dotnet run --no-build --launch-profile http`. Veritabanı olmadan denemek için `Storage__Provider` vermeyin (bellek modu; API yeniden başlayınca veri sıfırlanır).
+
+API: http://localhost:5050 · Swagger: http://localhost:5050/swagger/index.html. Bağlantı veya şema eksikse API açılışta anlaşılır bir hatayla durur.
+
+**Kalıcılık kontrolü:** Swagger'da `POST /api/members/createMember` ile üye ekleyin, API'yi kapatıp açın, `GET /api/members/getMemberById/{id}` ile kaydın durduğunu görün. Supabase **Table Editor → studio.members**'da da görünür.
+
+---
+
+## Başlangıç projesinden gelen bilgiler (StudioManagement — Yazılım Mimarisi)
 
 İzmir Tınaztepe Üniversitesi için hazır, controller tabanlı .NET 10 Web API.
 Öğrenci backend yazmadan projeyi çalıştırır, bir isteği katmanlar boyunca izler
@@ -141,7 +222,7 @@ Swagger'ın **Request body** alanında kullanılabilecek yazma örnekleri:
 
 Örnek oturum tarihini bugüne uyarlayın. PUT gönderdiğiniz alanları tamamen
 değiştirir; derslerde `[]` tüm kayıtları kaldırır. Üyenin dersleri ders türü
-kayıtlarıdır, belirli bir oturuma katılım listesi değildir. Yeni üyenin aidatı
+kayıtlarıdır; belirli bir oturuma katılım `session_registrations` tablosundadır. Yeni üyenin aidatı
 0, ders listesi boştur. Aylık aidat tanımı ödeme kaydı oluşturmaz. Bir dönem
 henüz kaydedilmediyse GET, aylık tutarı öneri olarak `isPaid:false` ve
 `isRecorded:false` ile döndürür. Dönem PUT işlemi tutarı ve ödeme durumunu
@@ -335,7 +416,7 @@ kapalıdır. Yerel Swagger için en baştaki `dotnet run` komutunu kullanın.
   `yyyy-MM-dd`, dönem `yyyy-MM` olmalıdır. Para JSON sayısıdır: `725.50`;
   negatif değer, eksik alan, iki basamaktan fazla kuruş ve geçersiz seçim reddedilir.
 - URL'deki bulunamayan kayıt 404; yazma gövdesindeki geçersiz seçim 400 döner.
-- Oturum süresi, kapasite ve çakışma kuralları bu ders örneğinde modellenmedi.
+- Oturum süresi ve kapasite modellenmedi; çakışma aynı başlangıç saatine göre kontrol edilir.
 
 Windows'ta API'yi temiz başlangıç verisiyle çalıştırdıktan sonra ikinci terminalde:
 

@@ -26,4 +26,31 @@ public class TrainerService(IStudioRepository repository)
         repository.UpdateTrainer(trainer with { HourlyFee = amount });
         return GetTrainerFee(id);
     }
+
+    public LookupDto Create(TrainerCreateRequest request)
+    {
+        var name = CatalogRules.Name(request.Name, "Eğitmen adı");
+        var fee = InputRules.Money(request.HourlyFee, "Saatlik ücret");
+        var trainer = repository.AddTrainer(name, fee);
+        return new LookupDto(trainer.Id, trainer.Name);
+    }
+
+    public LookupDto Update(int id, NameRequest request)
+    {
+        var name = CatalogRules.Name(request.Name, "Eğitmen adı");
+        _ = repository.GetTrainer(id) ?? throw new KeyNotFoundException("Eğitmen bulunamadı.");
+        repository.UpdateTrainerName(id, name);
+        return new LookupDto(id, name);
+    }
+
+    public LookupDto Delete(int id)
+    {
+        var trainer = repository.GetTrainer(id) ?? throw new KeyNotFoundException("Eğitmen bulunamadı.");
+        // İş kuralı: oturumu olan eğitmen silinmez.
+        var sessionCount = repository.CountSessionsOfTrainer(id);
+        if (sessionCount > 0)
+            throw new ConflictException($"{trainer.Name} silinemez: {sessionCount} oturumun eğitmeni. Önce oturumları başka eğitmene verin veya silin.");
+        repository.DeleteTrainer(id);
+        return new LookupDto(trainer.Id, trainer.Name);
+    }
 }

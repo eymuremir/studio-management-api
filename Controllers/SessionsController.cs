@@ -4,10 +4,10 @@ using StudioManagement.Services;
 
 namespace StudioManagement.Controllers;
 
-// Programı listeler; oturum ekleme ve güncelleme isteklerini servise iletir.
+// Programı listeler; oturum ve üye–oturum kaydı isteklerini ilgili servise iletir.
 [ApiController]
 [Route("api/sessions")]
-public class SessionsController(SessionService service) : ControllerBase
+public class SessionsController(SessionService service, SessionRegistrationService registrations) : ControllerBase
 {
     [HttpGet("getTodaySessions")]
     public ActionResult<IReadOnlyList<TodaySessionDto>> GetToday()
@@ -37,5 +37,30 @@ public class SessionsController(SessionService service) : ControllerBase
     public ActionResult<SessionDto> Update(int id, SessionRequest request)
     {
         return Ok(service.Update(id, request));
+    }
+
+    [HttpDelete("deleteSession/{id:int}")]
+    public ActionResult<SessionDto> Delete(int id)
+    {
+        return Ok(service.Delete(id));
+    }
+
+    [HttpGet("getSessionMembers/{id:int}")]
+    public ActionResult<SessionMembersDto> GetMembers(int id)
+    {
+        return Ok(registrations.GetMembers(id));
+    }
+
+    [HttpPost("addSessionMember/{id:int}")]
+    public ActionResult<SessionMembersDto> AddMember(int id, SessionMemberRequest request)
+    {
+        return Ok(registrations.AddMember(id, request));
+    }
+
+    // İki kimlik birlikte gelir: hangi oturumdan hangi üyenin kaydı kaldırılacak.
+    [HttpDelete("deleteSessionMember/{id:int}/{memberId:int}")]
+    public ActionResult<SessionMembersDto> DeleteMember(int id, int memberId)
+    {
+        return Ok(registrations.RemoveMember(id, memberId));
     }
 }

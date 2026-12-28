@@ -14,4 +14,13 @@ public class LessonTypesController(LessonTypeService service) : ControllerBase
     {
         return Ok(service.GetLessonTypes());
     }
+
+    [HttpPost("createLessonType")]
+    public ActionResult<LookupDto> Create(NameRequest request) => Ok(service.Create(request));
+
+    [HttpPut("updateLessonType/{id:int}")]
+    public ActionResult<LookupDto> Update(int id, NameRequest request) => Ok(service.Update(id, request));
+
+    [HttpDelete("deleteLessonType/{id:int}")]
+    public ActionResult<LookupDto> Delete(int id) => Ok(service.Delete(id));
 }

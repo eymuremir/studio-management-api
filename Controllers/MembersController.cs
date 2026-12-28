@@ -38,6 +38,13 @@ public class MembersController(
         return Ok(members.Update(id, request));
     }
 
+    [HttpDelete("deleteMember/{id:int}")]
+    public ActionResult<MemberDto> Delete(int id)
+    {
+        // Üye yoksa servis KeyNotFoundException fırlatır; ApiExceptionFilter bunu 404'e çevirir.
+        return Ok(members.Delete(id));
+    }
+
     [HttpGet("getMemberLessons/{id:int}")]
     public ActionResult<MemberLessonsDto> GetLessons(int id)
     {
@@ -48,6 +55,12 @@ public class MembersController(
     public ActionResult<MemberLessonsDto> UpdateLessons(int id, MemberLessonsRequest request)
     {
         return Ok(lessons.UpdateLessons(id, request));
+    }
+
+    [HttpDelete("deleteMemberLesson/{id:int}/{lessonTypeId:int}")]
+    public ActionResult<MemberLessonsDto> DeleteLesson(int id, int lessonTypeId)
+    {
+        return Ok(lessons.RemoveLesson(id, lessonTypeId));
     }
 
     [HttpGet("getMemberMonthlyFee/{id:int}")]
