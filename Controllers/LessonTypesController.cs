@@ -15,8 +15,9 @@ public class LessonTypesController(LessonTypeService service) : ControllerBase
         return Ok(service.GetLessonTypes());
     }
 
+    // 201: yeni kayıt oluştu. Location başlığı kaydın okunabileceği listeyi gösterir.
     [HttpPost("createLessonType")]
-    public ActionResult<LookupDto> Create(NameRequest request) => Ok(service.Create(request));
+    public ActionResult<LookupDto> Create(NameRequest request) => Created("/api/lesson-types/getLessonTypes", service.Create(request));
 
     [HttpPut("updateLessonType/{id:int}")]
     public ActionResult<LookupDto> Update(int id, NameRequest request) => Ok(service.Update(id, request));

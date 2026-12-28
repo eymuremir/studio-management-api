@@ -20,7 +20,9 @@ public class DuesController(MembershipFeeService fees) : ControllerBase
     [HttpPost("createDue")]
     public ActionResult<DueListItemDto> Create(DueCreateRequest request)
     {
-        return Ok(fees.CreateDue(request));
+        // 201: yeni kayıt oluştu. Location başlığı bu aidatın okunabileceği adresi gösterir.
+        var due = fees.CreateDue(request);
+        return Created($"/api/members/getMemberDue/{due.MemberId}/{due.Period}", due);
     }
 
     [HttpPut("updateDueStatus/{memberId:int}/{period}")]
