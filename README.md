@@ -3,7 +3,7 @@
 - Hazırlayan: Emir Eymür
 - Dersler: Yazılım Mimarisi · İnternet Programcılığı I (BPR215)
 - UI reposu: [eymuremir/studio-management-ui](https://github.com/eymuremir/studio-management-ui)
-- Başlangıç reposu: [goncakoprulu/studio-management-api](https://github.com/goncakoprulu/studio-management-api) (`main` dalı başlangıç kodu; değişikliklerim `developer` dalında, PR ile `main`'e alınır)
+- Başlangıç reposu: [goncakoprulu/studio-management-api](https://github.com/goncakoprulu/studio-management-api) (değişikliklerimi `developer` dalında geliştirdim, PR ile `main`'e aldım)
 
 Flow Studio stüdyo yönetim panelinin .NET 10 Web API'si. Üye, salon, eğitmen, ders türü, ders programı, üye ders kayıtları, aidat ve tahsilat raporu işlemlerini yapar; veriyi kendi Supabase PostgreSQL veritabanımda kalıcı saklar. React arayüzü veritabanına doğrudan değil, bu API üzerinden erişir.
 
@@ -24,7 +24,7 @@ React (UI)  ──HTTP/JSON──▶  Controller  ──▶  Service  ──▶ 
 
 | Özellik | Yeni endpoint | Önemli karar |
 | --- | --- | --- |
-| Üye silme | `DELETE /api/members/deleteMember/{id}` | Kimliğe göre silinir (aynı adlı üye etkilenmez). Ders kayıtları, aidatlar ve üye tek transaction'da silinir. |
+| Üye silme | `DELETE /api/members/deleteMember/{id}` | Kimliğe göre silinir (aynı adlı üye etkilenmez). Ders kayıtları, oturum kayıtları, aidatlar ve üye tek transaction'da silinir. |
 | Salon CRUD | `POST /api/rooms/createRoom`, `PUT /api/rooms/updateRoom/{id}`, `DELETE /api/rooms/deleteRoom/{id}` | Bağlı oturum varsa 409: "Önce oturumları başka salona taşıyın veya silin." Servis `COUNT` ile sayar; ayrıca veritabanı yabancı anahtar hatası da 409'a çevrilir. |
 | Eğitmen CRUD | `POST /api/trainers/createTrainer`, `PUT /api/trainers/updateTrainer/{id}`, `DELETE /api/trainers/deleteTrainer/{id}` | Oturumu olan eğitmen silinemez (409). Saatlik ücret eklerken doğrulanır. |
 | Ders türü CRUD | `POST /api/lesson-types/createLessonType`, `PUT /api/lesson-types/updateLessonType/{id}`, `DELETE /api/lesson-types/deleteLessonType/{id}` | Oturumda veya üye ders kaydında kullanılıyorsa 409. |

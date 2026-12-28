@@ -27,8 +27,9 @@ public class TrainersController(TrainerService service) : ControllerBase
         return Ok(service.UpdateTrainerFee(id, request));
     }
 
+    // 201: yeni kayıt oluştu. Location başlığı kaydın okunabileceği listeyi gösterir.
     [HttpPost("createTrainer")]
-    public ActionResult<LookupDto> Create(TrainerCreateRequest request) => Ok(service.Create(request));
+    public ActionResult<LookupDto> Create(TrainerCreateRequest request) => Created("/api/trainers/getTrainers", service.Create(request));
 
     [HttpPut("updateTrainer/{id:int}")]
     public ActionResult<LookupDto> Update(int id, NameRequest request) => Ok(service.Update(id, request));

@@ -15,8 +15,9 @@ public class RoomsController(RoomService service) : ControllerBase
         return Ok(service.GetRooms());
     }
 
+    // 201: yeni kayıt oluştu. Location başlığı kaydın okunabileceği listeyi gösterir.
     [HttpPost("createRoom")]
-    public ActionResult<LookupDto> Create(NameRequest request) => Ok(service.Create(request));
+    public ActionResult<LookupDto> Create(NameRequest request) => Created("/api/rooms/getRooms", service.Create(request));
 
     [HttpPut("updateRoom/{id:int}")]
     public ActionResult<LookupDto> Update(int id, NameRequest request) => Ok(service.Update(id, request));
