@@ -1,11 +1,11 @@
-# Pulse Studio Yönetim Paneli (API)
+# Flow Studio Yönetim Paneli (API)
 
 - Hazırlayan: Emir Eymür
 - Dersler: Yazılım Mimarisi · İnternet Programcılığı I (BPR215)
 - UI reposu: [eymuremir/studio-management-ui](https://github.com/eymuremir/studio-management-ui)
 - Başlangıç reposu: [goncakoprulu/studio-management-api](https://github.com/goncakoprulu/studio-management-api) (`main` dalı başlangıç kodu; değişikliklerim `developer` dalında, PR ile `main`'e alınır)
 
-Pulse Studio stüdyo yönetim panelinin .NET 10 Web API'si. Üye, salon, eğitmen, ders türü, ders programı, üye ders kayıtları, aidat ve tahsilat raporu işlemlerini yapar; veriyi kendi Supabase PostgreSQL veritabanımda kalıcı saklar. React arayüzü veritabanına doğrudan değil, bu API üzerinden erişir.
+Flow Studio stüdyo yönetim panelinin .NET 10 Web API'si. Üye, salon, eğitmen, ders türü, ders programı, üye ders kayıtları, aidat ve tahsilat raporu işlemlerini yapar; veriyi kendi Supabase PostgreSQL veritabanımda kalıcı saklar. React arayüzü veritabanına doğrudan değil, bu API üzerinden erişir.
 
 ## Mimari
 

@@ -21,7 +21,7 @@ public class ReportsController(ReportService reports) : ControllerBase
     public IActionResult ExportCollectionCsv([FromQuery] DateOnly? date)
     {
         var bytes = reports.ExportCollectionCsv(date);
-        var name = $"pulse-tahsilat-{(date ?? DateOnly.FromDateTime(DateTime.Today)):yyyy-MM-dd}.csv";
+        var name = $"flow-tahsilat-{(date ?? DateOnly.FromDateTime(DateTime.Today)):yyyy-MM-dd}.csv";
         return File(bytes, "text/csv; charset=utf-8", name);
     }
 }

@@ -36,7 +36,7 @@ public class ReportService(IStudioRepository repository, StudioClock clock)
         static string Cell(string value) => value.Contains(';') || value.Contains('"') ? $"\"{value.Replace("\"", "\"\"")}\"" : value;
 
         var csv = new StringBuilder();
-        csv.AppendLine("Pulse Studio - Tahsilat raporu");
+        csv.AppendLine("Flow Studio - Tahsilat raporu");
         csv.AppendLine($"Rapor tarihi;{Day(report.ReferenceDate)}");
         csv.AppendLine();
         csv.AppendLine("Kalem;Tarih aralığı;Kayıt sayısı;Tutar (TL)");
