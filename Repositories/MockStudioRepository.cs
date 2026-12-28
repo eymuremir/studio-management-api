@@ -16,6 +16,7 @@ public class MockStudioRepository : IStudioRepository
     private readonly List<Enrollment> enrollments = Enumerable.Range(1, 12)
         .Select(id => new Enrollment(id, (id - 1) % 3 + 1)).ToList();
     private readonly List<Session> sessions;
+    private readonly List<SessionRegistration> registrations = [new(1, 1), new(1, 4), new(2, 2)];
     private readonly List<MembershipDue> dues;
     private int nextSessionId = 5;
     private int nextMemberId = 13;
@@ -119,7 +120,30 @@ public class MockStudioRepository : IStudioRepository
 
     public void DeleteSession(int id)
     {
-        lock (gate) { if (sessions.RemoveAll(x => x.Id == id) == 0) throw new KeyNotFoundException("Oturum bulunamadı."); }
+        lock (gate)
+        {
+            if (sessions.RemoveAll(x => x.Id == id) == 0) throw new KeyNotFoundException("Oturum bulunamadı.");
+            registrations.RemoveAll(x => x.SessionId == id);
+        }
+    }
+
+    // Üye–oturum kayıtları
+    public IReadOnlyList<Member> GetSessionMembers(int sessionId)
+    {
+        lock (gate) return members.Where(m => registrations.Contains(new(sessionId, m.Id))).ToArray();
+    }
+    public void AddSessionRegistration(int sessionId, int memberId)
+    {
+        lock (gate)
+        {
+            var registration = new SessionRegistration(sessionId, memberId);
+            if (registrations.Contains(registration)) throw new ConflictException("Üye bu oturuma zaten kayıtlı.");
+            registrations.Add(registration);
+        }
+    }
+    public void DeleteSessionRegistration(int sessionId, int memberId)
+    {
+        lock (gate) { if (!registrations.Remove(new(sessionId, memberId))) throw new KeyNotFoundException("Kayıt bulunamadı."); }
     }
 
     // Üye ve aylık aidat tutarı
@@ -158,6 +182,7 @@ public class MockStudioRepository : IStudioRepository
         {
             if (members.RemoveAll(x => x.Id == id) == 0) throw new KeyNotFoundException("Üye bulunamadı.");
             enrollments.RemoveAll(x => x.MemberId == id);
+            registrations.RemoveAll(x => x.MemberId == id);
             dues.RemoveAll(x => x.MemberId == id);
         }
     }

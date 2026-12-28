@@ -28,14 +28,16 @@ React (UI)  ──HTTP/JSON──▶  Controller  ──▶  Service  ──▶ 
 | Salon CRUD | `POST /api/rooms/createRoom`, `PUT /api/rooms/updateRoom/{id}`, `DELETE /api/rooms/deleteRoom/{id}` | Bağlı oturum varsa 409: "Önce oturumları başka salona taşıyın veya silin." Servis `COUNT` ile sayar; ayrıca veritabanı yabancı anahtar hatası da 409'a çevrilir. |
 | Eğitmen CRUD | `POST /api/trainers/createTrainer`, `PUT /api/trainers/updateTrainer/{id}`, `DELETE /api/trainers/deleteTrainer/{id}` | Oturumu olan eğitmen silinemez (409). Saatlik ücret eklerken doğrulanır. |
 | Ders türü CRUD | `POST /api/lesson-types/createLessonType`, `PUT /api/lesson-types/updateLessonType/{id}`, `DELETE /api/lesson-types/deleteLessonType/{id}` | Oturumda veya üye ders kaydında kullanılıyorsa 409. |
-| Oturum silme | `DELETE /api/sessions/deleteSession/{id}` | Bağlı tablo yok; doğrudan silinir. |
+| Oturum silme | `DELETE /api/sessions/deleteSession/{id}` | Oturumun üye kayıtları ve oturum tek transaction'da silinir; üyeler korunur. |
+| Üye–oturum kaydı | `GET /api/sessions/getSessionMembers/{id}`, `POST /api/sessions/addSessionMember/{id}`, `DELETE /api/sessions/deleteSessionMember/{id}/{memberId}` | Çoktan çoğa ilişki `session_registrations` tablosunda. Yanlış kayıt kaldırılınca üye, oturum ve diğer kayıtlar korunur. Aynı üye ikinci kez eklenirse 409. |
+| Saat çakışması | `createSession` ve `updateSession` içinde | Aynı tarih ve saatte salon veya eğitmen doluysa 409. Servis kontrol eder; eşzamanlı isteklerde veritabanındaki `UNIQUE` index son güvencedir. |
 | Ders kaydı kaldırma | `DELETE /api/members/deleteMemberLesson/{id}/{lessonTypeId}` | Sadece o üye + ders türü satırı silinir; üye ve diğer kayıtlar korunur. |
 | Aidat takibi | `GET /api/dues/getDues?period=&status=paid\|pending`, `POST /api/dues/createDue`, `PUT /api/dues/updateDueStatus/{memberId}/{period}`, `DELETE /api/dues/deleteDue/{memberId}/{period}` | Ödeme tarihi (`paid_at`) kullanıcıdan alınmaz: ödendi yapılınca API bugünün tarihini yazar, bekliyor yapılınca siler. Aynı üye + dönem için ikinci kayıt 409. |
 | Tahsilat raporu | `GET /api/reports/getCollectionReport?date=yyyy-MM-dd` | Haftalık (pazartesi–pazar) ve aylık tahsilat bekleyen aidattan ayrı. Toplamlar tek SQL sorgusunda `SUM ... FILTER` ile veritabanında hesaplanır; `paid_at` üzerinde kısmi index. |
 | CSV dışa aktarma (ek özellik) | `GET /api/reports/exportCollectionCsv?date=yyyy-MM-dd` | Excel için `;` ayırıcı, Türkçe ondalık, UTF-8 BOM. |
 | Diğer | — | CORS'a `DELETE` eklendi; `ConflictException`, `CatalogRules`, `DuesController`, `ReportsController`, `ReportService`. |
 
-Yeni dosyalar: `Controllers/DuesController.cs`, `Controllers/ReportsController.cs`, `Services/ReportService.cs`, `Services/ConflictException.cs`, `Services/CatalogRules.cs`, `Models/CollectionTotals.cs`, `DTOs/ReportDtos.cs`, `database/03` – `06` SQL dosyaları.
+Yeni dosyalar: `Controllers/DuesController.cs`, `Controllers/ReportsController.cs`, `Services/ReportService.cs`, `Services/ConflictException.cs`, `Services/CatalogRules.cs`, `Services/SessionRegistrationService.cs`, `Models/SessionRegistration.cs`, `Models/CollectionTotals.cs`, `DTOs/ReportDtos.cs`, `database/03` – `07` SQL dosyaları.
 
 ## Veritabanı kurulumu (Supabase)
 
@@ -49,6 +51,7 @@ Yeni dosyalar: `Controllers/DuesController.cs`, `Controllers/ReportsController.c
    | `database/04_catalog_crud.sql` | Salon, eğitmen, ders türü ekleme/ad güncelleme/silme izni |
    | `database/05_session_delete.sql` | Oturum silme izni |
    | `database/06_due_paid_at.sql` | `paid_at` kolonu, ödendi ⇔ tarih CHECK kuralı, rapor index'i |
+   | `database/07_session_registrations.sql` | Üye–oturum tablosu, izinleri ve RLS; salon/eğitmen saat çakışması kuralları |
 
 2. Backend rolüne şifre verin (şifreyi dosyalara yazmayın): `ALTER ROLE studio_backend PASSWORD '<şifre>';`
 3. Supabase **Connect → Direct → Session pooler** panelinden host ve portu alın. Kullanıcı adı `studio_backend.<project-ref>` olur.
@@ -219,7 +222,7 @@ Swagger'ın **Request body** alanında kullanılabilecek yazma örnekleri:
 
 Örnek oturum tarihini bugüne uyarlayın. PUT gönderdiğiniz alanları tamamen
 değiştirir; derslerde `[]` tüm kayıtları kaldırır. Üyenin dersleri ders türü
-kayıtlarıdır, belirli bir oturuma katılım listesi değildir. Yeni üyenin aidatı
+kayıtlarıdır; belirli bir oturuma katılım `session_registrations` tablosundadır. Yeni üyenin aidatı
 0, ders listesi boştur. Aylık aidat tanımı ödeme kaydı oluşturmaz. Bir dönem
 henüz kaydedilmediyse GET, aylık tutarı öneri olarak `isPaid:false` ve
 `isRecorded:false` ile döndürür. Dönem PUT işlemi tutarı ve ödeme durumunu
@@ -413,7 +416,7 @@ kapalıdır. Yerel Swagger için en baştaki `dotnet run` komutunu kullanın.
   `yyyy-MM-dd`, dönem `yyyy-MM` olmalıdır. Para JSON sayısıdır: `725.50`;
   negatif değer, eksik alan, iki basamaktan fazla kuruş ve geçersiz seçim reddedilir.
 - URL'deki bulunamayan kayıt 404; yazma gövdesindeki geçersiz seçim 400 döner.
-- Oturum süresi, kapasite ve çakışma kuralları bu ders örneğinde modellenmedi.
+- Oturum süresi ve kapasite modellenmedi; çakışma aynı başlangıç saatine göre kontrol edilir.
 
 Windows'ta API'yi temiz başlangıç verisiyle çalıştırdıktan sonra ikinci terminalde:
 

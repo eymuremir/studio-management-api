@@ -43,7 +43,7 @@ public class SessionService(IStudioRepository repository, StudioClock clock)
         return ToDto(session);
     }
 
-    // Oturuma bağlı başka tablo olmadığı için doğrudan silinir; silinen oturum döndürülür.
+    // Oturumla birlikte üye–oturum kayıtları da silinir, üyeler korunur; silinen oturum döndürülür.
     public SessionDto Delete(int id)
     {
         var session = GetById(id);
@@ -63,7 +63,21 @@ public class SessionService(IStudioRepository repository, StudioClock clock)
             throw new ValidationException("Seçilen salon mevcut değil.");
         if (repository.GetTrainer(request.TrainerId) is null)
             throw new ValidationException("Seçilen eğitmen mevcut değil.");
-        return new Session(id, request.Date.Value, time, request.LessonTypeId, request.RoomId, request.TrainerId);
+        var session = new Session(id, request.Date.Value, time, request.LessonTypeId, request.RoomId, request.TrainerId);
+        CheckConflict(session);
+        return session;
+    }
+
+    // Aynı tarih ve saatte salon veya eğitmen doluysa kaydı durdurur (409).
+    // Ders süresi tutulmadığı için yalnızca başlangıç saati karşılaştırılır.
+    private void CheckConflict(Session session)
+    {
+        // Güncellenen oturum kendisiyle çakışmış sayılmaz (Id farklı olmalı).
+        var others = repository.GetSessions(session.Date).Where(x => x.Time == session.Time && x.Id != session.Id).ToArray();
+        if (others.Any(x => x.RoomId == session.RoomId))
+            throw new ConflictException("Bu tarih ve saatte seçilen salonda başka bir oturum var. Başka saat veya salon seçin.");
+        if (others.Any(x => x.TrainerId == session.TrainerId))
+            throw new ConflictException("Bu tarih ve saatte seçilen eğitmenin başka bir oturumu var. Başka saat veya eğitmen seçin.");
     }
 
     private SessionDto ToDto(Session session)

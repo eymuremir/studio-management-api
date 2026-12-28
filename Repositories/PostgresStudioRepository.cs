@@ -17,6 +17,7 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
             SELECT id, session_date, start_time, lesson_type_id, room_id, trainer_id FROM studio.sessions LIMIT 0;
             SELECT id, name, monthly_fee FROM studio.members LIMIT 0;
             SELECT member_id, lesson_type_id FROM studio.enrollments LIMIT 0;
+            SELECT session_id, member_id FROM studio.session_registrations LIMIT 0;
             SELECT member_id, period, amount, is_paid, paid_at FROM studio.membership_dues LIMIT 0;
             """);
         command.ExecuteNonQuery();
@@ -75,19 +76,75 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         SELECT id, session_date, start_time, lesson_type_id, room_id, trainer_id
         FROM studio.sessions WHERE id = @id
         """, ReadSession, ("id", id)).SingleOrDefault();
-    public Session AddSession(Session session) => Query("""
+    public Session AddSession(Session session) => SaveInFreeSlot(() => Query("""
         INSERT INTO studio.sessions (session_date, start_time, lesson_type_id, room_id, trainer_id)
         VALUES (@date, @time, @lesson, @room, @trainer)
         RETURNING id, session_date, start_time, lesson_type_id, room_id, trainer_id
         """, ReadSession, ("date", session.Date), ("time", session.Time), ("lesson", session.LessonTypeId),
-        ("room", session.RoomId), ("trainer", session.TrainerId)).Single();
-    public void UpdateSession(Session session) => Update("""
+        ("room", session.RoomId), ("trainer", session.TrainerId)).Single());
+    public void UpdateSession(Session session) => SaveInFreeSlot(() => { Update("""
         UPDATE studio.sessions SET session_date = @date, start_time = @time,
         lesson_type_id = @lesson, room_id = @room, trainer_id = @trainer WHERE id = @id
         """, ("date", session.Date), ("time", session.Time), ("lesson", session.LessonTypeId),
-        ("room", session.RoomId), ("trainer", session.TrainerId), ("id", session.Id));
+        ("room", session.RoomId), ("trainer", session.TrainerId), ("id", session.Id)); return session; });
 
-    public void DeleteSession(int id) => Update("DELETE FROM studio.sessions WHERE id = @id", ("id", id));
+    // Service önceden bakar; iki istek aynı anda gelirse veritabanının UNIQUE kuralı ikinciyi durdurur.
+    private static Session SaveInFreeSlot(Func<Session> save)
+    {
+        try { return save(); }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            throw new ConflictException("Bu tarih ve saatte seçilen salon veya eğitmen dolu.");
+        }
+    }
+
+    public void DeleteSession(int id)
+    {
+        // İki silme tek transaction içinde: oturum silinemezse üye kayıtları da geri gelir.
+        using var connection = dataSource.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var sessionLock = new NpgsqlCommand("SELECT id FROM studio.sessions WHERE id = @id FOR UPDATE", connection, transaction);
+        sessionLock.Parameters.AddWithValue("id", id);
+        if (sessionLock.ExecuteScalar() is null) throw new KeyNotFoundException("Oturum bulunamadı.");
+        foreach (var sql in new[] {
+            "DELETE FROM studio.session_registrations WHERE session_id = @id",
+            "DELETE FROM studio.sessions WHERE id = @id" })
+        {
+            using var delete = new NpgsqlCommand(sql, connection, transaction);
+            delete.Parameters.AddWithValue("id", id);
+            delete.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
+    // Üye–oturum kayıtları
+    public IReadOnlyList<Member> GetSessionMembers(int sessionId) => Query("""
+        SELECT m.id, m.name, m.monthly_fee
+        FROM studio.session_registrations r JOIN studio.members m ON m.id = r.member_id
+        WHERE r.session_id = @id ORDER BY m.id
+        """, ReadMember, ("id", sessionId));
+    public void AddSessionRegistration(int sessionId, int memberId)
+    {
+        try
+        {
+            Update("INSERT INTO studio.session_registrations (session_id, member_id) VALUES (@session, @member)",
+                ("session", sessionId), ("member", memberId));
+        }
+        // Birincil anahtar aynı kaydı iki kez kabul etmez.
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            throw new ConflictException("Üye bu oturuma zaten kayıtlı.");
+        }
+        // Bu sırada üye veya oturum silindiyse yabancı anahtar kuralı eklemeyi durdurur.
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            throw new KeyNotFoundException("Üye veya oturum bulunamadı.");
+        }
+    }
+    // WHERE iki alanla daralır: sadece bu üyenin bu oturumdaki kaydı silinir.
+    public void DeleteSessionRegistration(int sessionId, int memberId) => Update(
+        "DELETE FROM studio.session_registrations WHERE session_id = @session AND member_id = @member",
+        ("session", sessionId), ("member", memberId));
 
     // Üye ve aylık aidat tutarı
     public IReadOnlyList<Member> GetMembers() => Query("SELECT id, name, monthly_fee FROM studio.members ORDER BY id", ReadMember);
@@ -104,7 +161,7 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
 
     public void DeleteMember(int id)
     {
-        // Üç silme işlemi tek transaction içinde: biri hata verirse hiçbiri kalıcı olmaz.
+        // Bütün silme işlemleri tek transaction içinde: biri hata verirse hiçbiri kalıcı olmaz.
         using var connection = dataSource.OpenConnection();
         using var transaction = connection.BeginTransaction();
         using var memberLock = new NpgsqlCommand("SELECT id FROM studio.members WHERE id = @id FOR UPDATE", connection, transaction);
@@ -113,6 +170,7 @@ public class PostgresStudioRepository(NpgsqlDataSource dataSource) : IStudioRepo
         // Önce üyeye bağlı kayıtlar silinir; aksi hâlde yabancı anahtar (REFERENCES) silmeyi engeller.
         foreach (var sql in new[] {
             "DELETE FROM studio.enrollments WHERE member_id = @id",
+            "DELETE FROM studio.session_registrations WHERE member_id = @id",
             "DELETE FROM studio.membership_dues WHERE member_id = @id",
             "DELETE FROM studio.members WHERE id = @id" })
         {

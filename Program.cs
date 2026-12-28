@@ -72,6 +72,7 @@ else
 }
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<SessionService>();
+builder.Services.AddScoped<SessionRegistrationService>();
 builder.Services.AddScoped<RoomService>();
 builder.Services.AddScoped<LessonTypeService>();
 builder.Services.AddScoped<TrainerService>();
